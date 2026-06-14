@@ -1,316 +1,92 @@
-<h1 align="center">
-  <img src="assets/logo.jpg" alt="InternVL-U Logo" width="80"><br>
-  InternVL-U: Democratizing Unified Multimodal Models for Understanding, Reasoning, Generation and Editing
-</h1>
+# InternVL-U Training Code
 
-<div align="center">
+Training scaffold for InternVL-U, focused on document image understanding and document restoration/editing.
 
-[![arXiv](https://img.shields.io/badge/ArXiv-2603.09877-b31b1b?logo=arxiv)](https://arxiv.org/abs/2603.09877)&nbsp;
-[![Hugging Face](https://img.shields.io/badge/🤗%20Model-InternVL--U-yellow)](https://huggingface.co/InternVL-U/InternVL-U)&nbsp;
-[![GenEditEvalKit](https://img.shields.io/badge/GitHub-GenEditEvalKit-181717?logo=github)](https://github.com/open-compass/GenEditEvalKit)&nbsp;
-[![TextEdit Benchmark](https://img.shields.io/badge/GitHub-TextEdit%20Benchmark-181717?logo=github)](https://github.com/open-compass/TextEdit)
+This repository is a fork/extension of the public InternVL-U inference release. It adds a `train/` package with a JSONL dataset, collator, loss functions, checkpoint helpers, and a training entry point. The implementation is also inspired by BAGEL-style unified multimodal training, where language understanding and visual generation/editing objectives are handled in one workflow.
 
-Shanghai AI Laboratory, InternVL-U Team
+## Highlights
 
-Welcome to the official repository for InternVL-U project!
-If you find our work helpful, please give us a ⭐.
-</div>
+- Adds training code for InternVL-U while reusing the original model, processor, and pipeline components.
+- Supports document understanding samples with text answers.
+- Supports document restoration/editing samples with target images.
+- Provides a small example config in `train/configs/doc_train_example.json`.
+- Keeps generated results, checkpoints, datasets, and logs out of git by default.
 
-## 🎉 News
-- **[2026/03/06]** 🔥InternVL-U **technical report** released.  Check it out on [[arXiv]](https://arxiv.org/abs/2603.09877). 
-- **[2026/03/06]** ✨**Inference code and model checkpoint** released. Check it out on [[Hugging Face]](https://huggingface.co/InternVL-U/InternVL-U).
-- **[2026/03/06]** 🛠️ **GenEditEvalKit** released — a unified evaluation toolkit for multimodal image generation and editing models, designed to help developers efficiently manage inference and evaluation across numerous benchmarks for the unified multimodal model (UMM) and image generation and editing models.  Check it out on [[GitHub]](https://github.com/open-compass/GenEditEvalKit).
-- **[2026/03/06]** 📝 **TextEdit Benchmark** released — a high-quality, multi-scenario benchmark for evaluating text editing capabilities in image generation models. Try it out and see how well your model performs on challenging text editing tasks~. Check it out on [[GitHub]](https://github.com/open-compass/TextEdit).
-- **[2026/03/19]** We now support multi-image understanding inference. Use the examples from Quick Start.
-## 📖 Introduction
+## Repository layout
 
-**InternVL-U** is a **4B-parameter unified multimodal model (UMM)** that brings **multimodal understanding, reasoning, image generation, image editing** into a *single* framework, aiming to **democratize omni-capable multimodal intelligence** with an efficient and practical model size.
-
-### Key Highlights
-- **Unified yet modular design**: built on **unified contextual modeling** with **modality-specific modularity** and **decoupled visual representations**.
-- **Strong backbone + strong generator**: integrates a **state-of-the-art MLLM** with a specialized **MMDiT-based visual generation head**.
-- **High-quality data synthesis**: a comprehensive data pipeline for **high-semantic-density tasks** (e.g., text rendering and editing, scientific reasoning) using **Chain-of-Thought (CoT)** to align *abstract intent* with *precise visual execution*.
-- **Performance–efficiency win**: within a limited parameter scale, InternVL-U outperforms unified open-source UMM baselines in generation and editing, while **retaining strong multimodal understanding and reasoning**.
-
-We hope **InternVL-U** serves as a **strong baseline** and accelerates progress toward **comprehensive, AGI-oriented omni-capable UMMs**.
-<p align="center">
-  <img src="assets/teaser1.jpg" width="45%">
-  <img src="assets/teaser2.jpg" width="45%">
-</p>
-
-## ⚡Quick Start
-
-
-Before getting started, make sure you have installed all required dependencies.
+```text
+internvlu/                  Original InternVL-U model and inference code
+train/
+  train_internvlu_doc.py    Training entry point
+  arguments.py              Training/config dataclasses
+  dataset_doc.py            JSONL dataset loader
+  collator_doc.py           Batch collation logic
+  losses.py                 Understanding and editing loss helpers
+  checkpoint.py             Checkpoint saving helpers
+  configs/
+    doc_train_example.json  Example training config
+assets/                     Original InternVL-U demo assets
+requirements.txt            Python dependencies
 ```
+
+## Installation
+
+```bash
+git clone https://github.com/zihanHuang416/InternVL-U-training-code.git
+cd InternVL-U-training-code
 pip install -r requirements.txt
 ```
-Model checkpoint is available on [Hugging Face](https://huggingface.co/InternVL-U/InternVL-U).
 
-### Inference Demo
-We provide the following demos to showcase InternVL-U’s unified pipeline for multimodal understanding, image generation, and image editing, with optional reasoning-guided (text+image) outputs.
+Download the InternVL-U checkpoint from the original model release and set `model_path` in your training config.
 
-**Tips**: During image generation or editing, if `generation_mode` is set to `"image"`, the CoT text reasoning mode will not be activated. We recommend this mode for most scenarios, especially simple scenes and instructions, as it can already produce good results. When the user input involves more challenging reasoning, we recommend setting `generation_mode` to `"text_image"` to enable more complex generation.
+## Data format
 
-<details>
-<summary><b>Generate Text</b> - Click to expand</summary>
+Training data is provided as JSONL, one JSON object per line.
 
-```python
-import torch
-from PIL import Image
-from internvlu import InternVLUPipeline
+Understanding sample:
 
-prompt = "What is the amino acid shown in the picture?"
-image = Image.open("assets/amino_acid.png").convert("RGB")
-
-pipeline = InternVLUPipeline.from_pretrained(
-    "/path/to/internvl-u-checkpoint",
-    torch_dtype=torch.bfloat16,
-)
-
-pipeline.to("cuda")
-
-tokenizer = pipeline.processor.tokenizer
-
-with torch.no_grad():
-    output = pipeline(
-        prompt=prompt,
-        image=image,
-        max_new_tokens=1024,
-        generation_mode="text",
-    ).generate_output[0]
-
-print(tokenizer.decode(output, skip_special_tokens=True))
+```json
+{"task":"understanding","image":"doc.png","prompt":"Read the invoice total.","answer":"The invoice total is 123.45 USD."}
 ```
 
-</details>
+Editing/restoration sample:
 
-<details>
-<summary><b>Generate Text with Multi Images</b> - Click to expand</summary>
-
-```python
-import torch
-from PIL import Image
-from internvlu import InternVLUPipeline
-
-prompt = "Tell me the difference of the two pictures."
-images = [
-[Image.open("assets/logo.jpg").convert("RGB"),
-Image.open("assets/logo_zh.jpg").convert("RGB"),]
-]
-
-
-pipeline = InternVLUPipeline.from_pretrained(
-    "/path/to/internvl-u-checkpoint",
-    torch_dtype=torch.bfloat16,
-)
-
-pipeline.to("cuda")
-
-tokenizer = pipeline.processor.tokenizer
-
-with torch.no_grad():
-    output = pipeline(
-        prompt=prompt,
-        image=image,
-        max_new_tokens=1024,
-        generation_mode="text",
-    ).generate_output[0]
-
-print(tokenizer.decode(output, skip_special_tokens=True))
+```json
+{"task":"editing","image":"degraded.png","target_image":"clean.png","prompt":"Restore the document image. Remove blur, shadow, and noise while preserving all text."}
 ```
 
-</details>
+Relative image paths are resolved against `image_root`. If `image_root` is not set, they are resolved relative to the JSONL file.
 
-<details>
-<summary><b>Generate Image</b> - Click to expand</summary>
+## Training
 
-```python
-import torch
-from internvlu import InternVLUPipeline
+Edit `train/configs/doc_train_example.json` for your checkpoint, JSONL file, output directory, and optimization settings.
 
-prompt = """In the deep indigo night sky, a grand fireworks festival is at its peak, with countless dazzling Mars arranged precisely, condensed into the huge and dazzling "InternVL-U" words. The letters are composed of highly saturated electric blue and dreamy purple fluorescent particles, presenting a futuristic streamlined font surrounded by scattered golden fragments resembling stardust, and the final "U" gives off a fluid metallic texture. Below is a brightly lit modern city, with the shimmering sea perfectly reflecting this stunning scene. Amidst the swirling smoke, it showcases the ultimate visual allure of technology and romance intertwined."""
+Single GPU:
 
-pipeline = InternVLUPipeline.from_pretrained(
-    "/path/to/internvl-u-checkpoint",
-    torch_dtype=torch.bfloat16,
-)
-
-pipeline.to("cuda")
-
-with torch.no_grad():
-    image = pipeline(
-        prompt=prompt,
-        generation_mode="image",
-        height=576,
-        width=1024,
-        generator=torch.Generator(device="cuda").manual_seed(42)
-    ).images[0]
-
-image.save(f"example_t2i.png")
-```
-</details>
-
-<details>
-<summary><b>Generate Image with Reasoning-guided</b> - Click to expand</summary>
-
-```python
-import torch
-from internvlu import InternVLUPipeline
-
-prompt = """生成一张展现希望正在生长、充满力量感的画面。"""
-
-pipeline = InternVLUPipeline.from_pretrained(
-    "/path/to/internvl-u-checkpoint",
-    torch_dtype=torch.bfloat16,
-)
-
-pipeline.to("cuda")
-
-tokenizer = pipeline.processor.tokenizer
-
-with torch.no_grad():
-    output = pipeline(
-        prompt=prompt,
-        generation_mode="text_image",
-        generator=torch.Generator(device="cuda").manual_seed(42)
-    )
-    output_text = output.generate_output[0]
-    image = output.images[0]
-
-print(tokenizer.decode(output_text, skip_special_tokens=True))
-image.save(f"example_guided_t2i.png")
+```bash
+export PYTHONPATH=$PWD:$PYTHONPATH
+python train/train_internvlu_doc.py train/configs/doc_train_example.json
 ```
 
-</details>
+Multiple GPUs:
 
-<details>
-<summary><b>Edit Image</b> - Click to expand</summary>
-
-```python
-import torch
-from PIL import Image
-from internvlu import InternVLUPipeline
-
-prompt = """将书生置身于一个充满春节氛围的温暖室内空间中，房间内张灯结彩，窗外远处有灯笼，窗边装饰着精致的剪纸，红金配色的彩带在室内轻轻垂落。背景为柔和温暖的橙黄色灯光和柔软的沙发，营造出温馨而治愈的春节夜晚氛围。书生双手捧着一个红包，红包上有金色的边框，脸上洋溢着抑制不住的开心笑容，浓眉大眼闪闪发亮，流露出惊喜与幸福的神情。他身体微微前倾，肩膀自然放松，仿佛忍不住想要展示这份喜悦。整个场景充满温馨、喜庆与治愈感，在柔和的暮色与节日装饰映衬下，展现出春节特有的欢乐与人情味。"""
-input_image = Image.open("assets/intern.png").convert("RGB")
-
-pipeline = InternVLUPipeline.from_pretrained(
-    "/path/to/internvl-u-checkpoint",
-    torch_dtype=torch.bfloat16,
-)
-
-pipeline.to("cuda")
-
-with torch.no_grad():
-    image = pipeline(
-        prompt=prompt,
-        image=input_image,
-        generation_mode="image",
-        height=input_image.size[1],
-        width=input_image.size[0],
-        generator=torch.Generator(device="cuda").manual_seed(42)
-    ).images[0]
-
-image.save(f"example_edit.png")
+```bash
+torchrun --nproc_per_node=2 train/train_internvlu_doc.py train/configs/doc_train_example.json
 ```
 
-</details>
+More details are in [`train/README.md`](train/README.md).
 
-<details>
-<summary><b>Edit Image with Reasoning-guided</b> - Click to expand</summary>
+## Notes
 
-```python
-import torch
-from PIL import Image
-from internvlu import InternVLUPipeline
+- `results/`, checkpoints, datasets, logs, and model weights are ignored by git.
+- The VAE is frozen by default in the example training setup.
+- Mixed edit resolutions in one batch are not supported; use `batch_size=1` or set fixed `edit_height` and `edit_width`.
+- This is training scaffolding intended for experimentation and further validation with real checkpoints and datasets.
 
-prompt = """Convert into the style of a Valentine's Festival picture, suitable for use as a profile picture on social media."""
-input_image = Image.open("assets/lines_puppy.png").convert("RGB")
+## Acknowledgements
 
-pipeline = InternVLUPipeline.from_pretrained(
-    "/path/to/internvl-u-checkpoint",
-    torch_dtype=torch.bfloat16,
-)
+This work builds on the original [InternVL-U](https://github.com/OpenGVLab/InternVL-U) project by OpenGVLab / Shanghai AI Laboratory. The training organization references ideas from BAGEL-style unified multimodal training.
 
-pipeline.to("cuda")
+## License
 
-tokenizer = pipeline.processor.tokenizer
-
-with torch.no_grad():
-    output = pipeline(
-        prompt=prompt,
-        image=input_image,
-        num_beams=5,
-        generation_mode="text_image",
-        generator=torch.Generator(device="cuda").manual_seed(42),
-    )
-    output_text = output.generate_output[0]
-    image = output.images[0]
-
-print(tokenizer.decode(output_text, skip_special_tokens=True))
-image.save(f"example_guided_edit.png")
-```
-
-</details>
-
-
-
-<details>
-<summary><b>Batch Inference</b> - Click to expand</summary>
-
-```python
-import torch
-from PIL import Image
-from internvlu import InternVLUPipeline
-
-prompts = [
-    "Segment the little boy",
-    "Provide the bounding box for the little boy"
-]
-input_images = [Image.open("assets/panda_and_boy.png").convert("RGB")] * 2
-
-
-pipeline = InternVLUPipeline.from_pretrained(
-    "/path/to/internvl-u-checkpoint",
-    torch_dtype=torch.bfloat16,
-)
-
-pipeline.to("cuda")
-
-with torch.no_grad():
-    output_images = pipeline(
-        prompt=prompts,
-        image=input_images,
-        generation_mode="image",
-        height=input_images[0].size[1],
-        width=input_images[0].size[0],
-        generator=torch.Generator(device="cuda").manual_seed(42)
-    ).images
-
-for idx, image in enumerate(output_images):
-    image.save(f"example_edit_{idx}.png")
-```
-
-</details>
-
-
-
-
-## Citation
-If you find our InternVL-U useful, please cite our InternVL-U technical report using this BibTeX.
-
-```bibtex
-@article{tian2026internvl,
-  title={InternVL-U: Democratizing Unified Multimodal Models for Understanding, Reasoning, Generation and Editing},
-  author={Tian, Changyao and Yang, Danni and Chen, Guanzhou and Cui, Erfei and Wang, Zhaokai and Duan, Yuchen and Yin, Penghao and Chen, Sitao and Yang, Ganlin and Liu, Mingxin and others},
-  journal={arXiv preprint arXiv:2603.09877},
-  year={2026}
-}
-```
-
-## 🙏 Acknowledgement
-
-We sincerely thank the contributors of the following open-source projects for their valuable code, models, and datasets. **InternVL-U** is built upon and inspired by these outstanding works:
-
-InternVL3.5, BAGEL, Qwen2.5-VL, Qwen3-VL, Qwen-Image, BLIP3-o, OpenGPT-4o-Image, ShareGPT-4o-Image, OmniGen2, UniWorld-V1, PicoBanana, Nano-Consist, and NHR-Edit, and so on. 
+This repository keeps the original InternVL-U license. See [`LICENSE`](LICENSE) for details.
